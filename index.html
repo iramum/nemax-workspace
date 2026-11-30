@@ -743,8 +743,12 @@ function verdictOf(i){return i.review?.verdict||i.check?.verdict||null;}
 function ideaAction(i){
   const r=i.review, top=(i.check?.articles||[])[0];
   if(r&&r.action==='tune'&&r.slug) return {kind:'tune',slug:r.slug};
+  if(i.check?.verdict==='covered'&&top&&!(r&&r.action==='write')) return {kind:'tune',slug:top.slug};
+  // Irina 30.11: 50 % and more with several live articles is a lot: spread the topic over them as a tune, a new article is the second option
+  // only for topics with substance (research, leads, pains): on a bare Google key a word match of 50 % is noise ("dld fee" ~ agent commission)
+  const near=(i.check?.articles||[]).filter(a=>a.score>=.5).map(a=>a.slug);
+  if(near.length>1&&!['keys','gsc'].includes(i.source)) return {kind:'tune',slug:near.join(','),spread:true,alsoWrite:true};
   if(r&&r.action==='write') return {kind:'write'};
-  if(i.check?.verdict==='covered'&&top) return {kind:'tune',slug:top.slug};
   return {kind:'write',alt:i.check?.verdict==='angle'&&top?top.slug:null};
 }
 function checkLines(i){
@@ -754,8 +758,11 @@ function checkLines(i){
   return `<div class="chk ${c.verdict}"><div class="h">${h}</div>${arts||'<div class="al">Совпадений с заголовками, разделами и FAQ нет.</div>'}</div>`;
 }
 function tunePrompt(i,slug){
+  const slugs=String(slug||'').split(',').filter(Boolean);
+  if(slugs.length>1) return spreadPrompt(i,slugs);
   const a=art(slug);
   return [`Донастрой живую статью /article/${slug}${a.title?` — «${a.title}»`:''}`,
+  `Репозиторий: iramum/NEMAX-web (статьи). Скилл для правки и публикации: /nemax-publish.`,
   `https://nemax-finance.com/article/${slug}`,
   ``,
   `Повод: тема «${ideaTitle(i)}» из вкладки «Темы» (${SRC[i.source]?.[0]||i.source}) — ${i.why}`,
@@ -766,6 +773,22 @@ function tunePrompt(i,slug){
   ``,
   `Перед правкой: CLAUDE.md репо целиком, пакет publish_${slug}.json, docs/PUBLISH_QUEUE.md, аудит 22.11. Правку веди через очередь; цифры и законы — только по первоисточнику.`,
   `Покажи мне до/после и 🔴-пункты. Публикация только по моему «ок».`].filter(Boolean).join('\n');
+}
+// тема близка к нескольким живым статьям: разнести её по ним, новую статью не писать
+function spreadPrompt(i,slugs){
+  return [`Разнеси тему по живым статьям: донастройка, не новая статья`,
+  `Репозиторий: iramum/NEMAX-web (статьи). Скилл для правки и публикации: /nemax-publish.`,
+  `Тема: ${ideaTitle(i)}`,
+  `Откуда идея: ${SRC[i.source]?.[0]||i.source} — ${i.why}`,
+  i.review?.text?`Разбор по статьям (${fmtDate(i.review.date)}): ${i.review.text}`:'',
+  ``,
+  `Статьи, близкие к теме (проверка робота):`,
+  ...slugs.map(s=>{const a=art(s),c=(i.check?.articles||[]).find(x=>x.slug===s);
+    return `— /article/${s}${a.title?` «${a.title}»`:''} · совпадение ${c?Math.round(c.score*100)+'%':'—'}${a.gsc?` · 28 дней: ${a.gsc.clicks} кликов, ${a.gsc.impr} показов, позиция ${a.gsc.pos??'—'}`:''}`;}),
+  ``,
+  `Что сделать: разбери тему на части и реши, какая часть в какую статью идёт — новый раздел H2, абзац или вопрос FAQ. Не повторяй одно и то же в двух статьях; связки между ними — внутренними ссылками. Если часть темы не ложится ни в одну статью — скажи, и тогда это повод для отдельной статьи.`,
+  `Перед правкой: CLAUDE.md репо целиком, пакеты publish_<slug>.json всех статей, docs/PUBLISH_QUEUE.md, живые страницы (пакет может отставать от сайта). Цифры и законы — только по первоисточнику.`,
+  `Сначала покажи мне план «что куда» и 🔴-пункты, потом до/после по каждой статье. Публикация только по моему «ок».`].filter(Boolean).join('\n');
 }
 // сводка постов Макса: в задание идут все новости группы и правило «одна тема, максимум две»
 function tgParts(i){
@@ -859,13 +882,23 @@ function ideaDo(fn,okMsg){
   const undo=fn(); render();
   if(okMsg) toast(okMsg,5000,typeof undo==='function'?undo:null);
 }
+// Irina 30.11: «улетает в пустое окно». Раньше копирование шло ПОСЛЕ открытия вкладки, браузер его молча запрещал.
+// Теперь задание едет в самой ссылке: claude.ai/code?prompt=…&repositories=… (документировано: code.claude.com/docs/en/web-quickstart,
+// «Pre-fill sessions») — текст стоит в поле ввода, репо выбрано, отправляешь сама. Буфер — запасная копия, пишется ДО открытия вкладки.
+function copyText(txt){
+  try{const t=document.createElement('textarea');t.value=txt;t.setAttribute('readonly','');t.style.cssText='position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(t);t.select();t.setSelectionRange(0,txt.length);const ok=document.execCommand('copy');t.remove();if(ok)return true;}catch(e){}
+  try{navigator.clipboard&&navigator.clipboard.writeText(txt);return true;}catch(e){return false;}
+}
 function copyAndOpen(txt){
-  const w=window.open('https://claude.ai/code','_blank','noopener');   // открыть сразу, пока браузер считает это нажатием
-  (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).catch(()=>{if(!w)prompt('Скопируй задание:',txt);});
+  copyText(txt);
+  const url='https://claude.ai/code?repositories='+encodeURIComponent(REPO)+'&prompt='+encodeURIComponent(txt);
+  const w=window.open(url,'_blank','noopener');
+  if(!w) location.href=url;   // всплывающие окна запрещены (часто на телефоне) — открыть в этой же вкладке
 }
 function startIdea(i,mode,slug){
   copyAndOpen(mode==='tune'?tunePrompt(i,slug):writePrompt(i));
-  ideaDo(()=>setIdea(ideaId(i),{status:'writing',mode,slug:slug||null}),'Задание скопировано — вставь в Claude Code. Тема ушла в «В работе».');
+  ideaDo(()=>setIdea(ideaId(i),{status:'writing',mode,slug:slug||null}),'Задание уже стоит в поле Claude Code (и в буфере). Проверь и отправь. Тема ушла в «В работе».');
 }
 async function startWriteIdea(i){copyAndOpen(writePrompt(i));}
 const REJECT=['Уже есть статья','Не наш продукт','Не наша аудитория','Нет спроса в Google','Не сейчас','Другое'];
@@ -938,7 +971,7 @@ function stLine(s){
   if(s.reminded) return `<div class="stline">Вернулась по напоминанию${s.note?': '+esc(s.note):''}</div>`;
   if(s.fresh) return `<div class="stline">Вернулась: после твоего решения ${esc(fmtDate(s.at))} у Макса вышли новые посты</div>`;
   const on=s.at?` ${fmtDate(s.at)}`:'';
-  if(s.status==='writing') return `<div class="stline">В работе с${on}${s.mode==='tune'&&s.slug?` · донастройка /${esc(s.slug)}`:''}</div>`;
+  if(s.status==='writing') return `<div class="stline">В работе с${on}${s.mode==='tune'&&s.slug?` · донастройка ${String(s.slug).split(',').map(x=>'/'+esc(x)).join(', ')}`:''}</div>`;
   if(s.status==='planned') return `<div class="stline">В плане на ${esc(fmtDate(s.date))}</div>`;
   if(s.status==='snoozed') return `<div class="stline">Напомнить ${esc(fmtDate(s.until))}${s.note?' · '+esc(s.note):''}</div>`;
   if(s.status==='rejected') return `<div class="stline rej">Отклонено${on}: ${esc(s.reason||'')}${s.note?' — '+esc(s.note):''}</div>`;
@@ -948,7 +981,7 @@ function stLine(s){
 function ideaCard({i,ix,s}){
   s=s||ideaState(i);
   const v=verdictOf(i), act=ideaAction(i);
-  const primary=act.kind==='tune'?`<button class="btn sm fill" data-ia="tune" data-ix="${ix}" data-slug="${esc(act.slug)}">Донастроить статью →</button>`
+  const primary=act.kind==='tune'?`<button class="btn sm fill" data-ia="tune" data-ix="${ix}" data-slug="${esc(act.slug)}">${act.spread?'Разнести по статьям →':'Донастроить статью →'}</button>`+(act.alsoWrite?`<button class="btn sm ghost" data-ia="write" data-ix="${ix}">Написать новую</button>`:'')
     :`<button class="btn sm fill" data-ia="write" data-ix="${ix}">${v==='angle'?'Написать под новым углом →':'Написать статью →'}</button>`;
   const alt=act.kind==='write'&&act.alt?`<button class="btn sm ghost" data-ia="tune" data-ix="${ix}" data-slug="${esc(act.alt)}">Донастроить вместо</button>`:'';
   const plan=`<button class="btn sm ghost" data-ia="plan" data-ix="${ix}">Запланировать</button>`;

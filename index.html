@@ -447,7 +447,7 @@ function evAttrs(e){return e.overdue&&e.id?`data-resched="${esc(e.id)}"`:e.overd
 function evLine(e){
   const ig=e.kind==='ig'||e.kind==='ig_live';
   const title=ig?`${e.format||'ig'}: ${e.title||''}`:(e.title||'');
-  return `<button class="evl ${e.overdue?'overdue':''}" ${evAttrs(e)}><span class="dot" style="background:${e.overdue?'var(--rose)':KDOT[e.kind]}"></span><span class="tx">${esc(title)}</span><span class="k">${e.overdue?'перенести':KSHORT[e.kind]}</span></button>`;
+  return `<button class="evl ${e.overdue?'overdue':''}" ${evAttrs(e)}><span class="dot" style="background:${e.overdue?'var(--rose)':KDOT[e.kind]}"></span><span class="tx">${esc(title)}${e.note?`<span style="display:block;color:var(--muted);font-size:12px;margin-top:2px">${esc(e.note)}</span>`:''}</span><span class="k">${e.overdue?'перенести':KSHORT[e.kind]}</span></button>`;
 }
 function agenda(evs,days){
   return days.map(day=>{const list=evs.filter(e=>e.date===day&&!e.overdue);if(!list.length)return '';
@@ -554,7 +554,7 @@ function evChip(e){
   const done=e.kind==='ig'&&e.status==='Published';
   const label=(e.overdue?'⟲ ':'')+((e.kind==='ig'||e.kind==='ig_live')?`${e.format||'ig'} · ${e.title||''}`:(e.title||''));
   const attrs=e.overdue&&e.id?`data-resched="${esc(e.id)}"`:e.slug&&e.kind!=='queue'&&e.kind!=='plan'?`data-open="${esc(e.slug)}"`:e.url?`data-href="${esc(e.url)}"`:e.kind==='queue'?'data-tab="queue"':'';
-  return `<button class="ev ${e.kind} ${done?'done':''} ${e.overdue?'overdue':''}" ${attrs} title="${esc((e.overdue?'Не вышло в срок · ':'')+KIND[e.kind]+' · '+(e.status||'')+' · '+(e.title||''))}">${esc(label)}</button>`;
+  return `<button class="ev ${e.kind} ${done?'done':''} ${e.overdue?'overdue':''}" ${attrs} title="${esc((e.overdue?'Не вышло в срок · ':'')+KIND[e.kind]+' · '+(e.status||'')+' · '+(e.title||'')+(e.note?' · '+e.note:''))}">${esc(label)}</button>`;
 }
 function overdueBlock(){
   const od=(D.calendar||[]).filter(e=>e.overdue).sort((a,b)=>b.date.localeCompare(a.date));
@@ -724,7 +724,7 @@ function vCalendar(){
   const ev=D.calendar||[], m=todayIso().slice(0,7);
   const n=k=>ev.filter(e=>e.kind===k&&e.date.slice(0,7)===m).length;
   return `<div class="topline"><div class="sp"><h1>Календарь</h1></div>${updBlock()}</div>
-  <p class="sub desk">Статьи — даты выхода и обновлений с сайта, очередь из GitHub, план из Notion (метка 📝 Insight). Инстаграм — посты, сторис и рилсы из Notion Content Calendar со статусами. Чтобы запланировать статью, поставь ей дату в Notion с меткой Insight — утром она появится здесь.</p>
+  <p class="sub desk">Статьи — даты выхода и обновлений с живых страниц сайта и из журнала правок (что поправили), очередь из GitHub, план из Notion (метка 📝 Insight). Инстаграм — посты, сторис и рилсы из Notion Content Calendar со статусами. Чтобы запланировать статью, поставь ей дату в Notion с меткой Insight — утром она появится здесь.</p>
   <div class="tiles desk"><div class="tile"><div class="l">Статей вышло в этом месяце</div><div class="v num">${n('article')}</div></div>
    <div class="tile"><div class="l">Обновлено статей</div><div class="v num">${n('article_upd')}</div></div>
    <div class="tile"><div class="l">В плане и очереди</div><div class="v num">${ev.filter(e=>(e.kind==='plan'||e.kind==='queue')&&e.date>=todayIso()).length}</div></div>

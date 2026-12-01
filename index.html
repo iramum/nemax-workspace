@@ -348,6 +348,13 @@ function delta(cur,prev,lowerIsBetter){
   return `<span class="${good?'d-up':'d-down'}">${d>0?'+':''}${fmt(d)}</span>`;
 }
 function ago(iso){const m=Math.round((Date.now()-new Date(iso))/60000);if(m<60)return m+' мин назад';const h=Math.round(m/60);if(h<36)return h+' ч назад';return Math.round(h/24)+' дн. назад';}
+function weekTail(){
+  // 01.12: неделя неполная, только если Google отдал данные не до воскресенья
+  const g=D&&D.gsc_last_day; if(!g) return '';
+  const part=D.weekly_last_partial!=null?D.weekly_last_partial:new Date(g+'T12:00:00Z').getUTCDay()!==0;
+  const d=new Date(g+'T12:00:00Z').toLocaleDateString('ru-RU',{day:'numeric',month:'long',timeZone:'UTC'});
+  return 'данные Google по '+d+(part?', последняя неделя неполная':'');
+}
 function spark(w){
   if(!w||!w.length) return '';
   const v=w.map(x=>x[2]),mx=Math.max(...v,1),W=300,H=40,st=W/Math.max(v.length-1,1);
@@ -355,7 +362,7 @@ function spark(w){
   return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Показы по неделям">
     <polyline points="0,${H} ${pts} ${W},${H}" fill="rgba(0,44,210,.06)" stroke="none"/>
     <polyline points="${pts}" fill="none" stroke="#002CD2" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>
-    <div class="spcap">Показы по неделям, ${esc(w[0][0])} → ${esc(w[w.length-1][0])}; последняя неделя неполная</div>`;
+    <div class="spcap">Показы по неделям, ${esc(w[0][0])} → ${esc(w[w.length-1][0])}; ${weekTail()}</div>`;
 }
 const gscBtn=a=>a&&a.gsc_inspect_url?`<a class="btn sm ghost" href="${esc(a.gsc_inspect_url)}" target="_blank" rel="noopener">Search Console →</a>`:'';
 const pillG=g=>`<span class="pill ${g}">${GL[g]} · ${GN[g]}</span>`;

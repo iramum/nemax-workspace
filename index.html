@@ -168,6 +168,8 @@ input:focus{outline:none;box-shadow:inset 0 0 0 2px var(--blue)}
 .ev.plan{background:var(--white);color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue);border-style:dashed}
 .ev.ig{background:var(--white);color:var(--body)}
 .ev.ig.done{color:var(--muted)}
+.ev.fin.plan,.ev.fin.ig{opacity:.62}
+.ev,.evl{cursor:pointer}
 .cal-month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .cal-month .wd{font-size:11px;color:var(--muted);padding:0 4px}
 .cal-month .cday{min-height:110px}
@@ -450,7 +452,8 @@ function vTodayM(){
 }
 const KSHORT={article:'вышла',article_upd:'обновлена',queue:'очередь',plan:'план',ig_live:'IG вышло',ig:'IG план'};
 const KDOT={article:'var(--blue)',article_upd:'#7D93F5',queue:'var(--rose)',plan:'#C4CEFA',ig_live:'var(--ink)',ig:'#C9CCD6'};
-function evAttrs(e){return e.overdue&&e.id?`data-resched="${esc(e.id)}"`:e.overdue?`data-plan-from="${esc(e.title||'')}" data-plan-kind="${e.kind==='ig'?'ig':'article'}"`:e.slug&&e.kind!=='queue'&&e.kind!=='plan'?`data-open="${esc(e.slug)}"`:e.url?`data-href="${esc(e.url)}"`:e.kind==='queue'?'data-tab="queue"':'';}
+function evAttrs(e){return evReg(e);}
+function evAttrsOld(e){return e.overdue&&e.id?`data-resched="${esc(e.id)}"`:e.overdue?`data-plan-from="${esc(e.title||'')}" data-plan-kind="${e.kind==='ig'?'ig':'article'}"`:e.slug&&e.kind!=='queue'&&e.kind!=='plan'?`data-open="${esc(e.slug)}"`:e.url?`data-href="${esc(e.url)}"`:e.kind==='queue'?'data-tab="queue"':'';}
 function evLine(e){
   const ig=e.kind==='ig'||e.kind==='ig_live';
   const title=ig?`${e.format||'ig'}: ${e.title||''}`:(e.title||'');
@@ -560,8 +563,124 @@ function calEvents(){return (D.calendar||[]).filter(e=>(e.kind==='ig'||e.kind===
 function evChip(e){
   const done=e.kind==='ig'&&e.status==='Published';
   const label=(e.overdue?'⟲ ':'')+((e.kind==='ig'||e.kind==='ig_live')?`${e.format||'ig'} · ${e.title||''}`:(e.title||''));
-  const attrs=e.overdue&&e.id?`data-resched="${esc(e.id)}"`:e.slug&&e.kind!=='queue'&&e.kind!=='plan'?`data-open="${esc(e.slug)}"`:e.url?`data-href="${esc(e.url)}"`:e.kind==='queue'?'data-tab="queue"':'';
-  return `<button class="ev ${e.kind} ${done?'done':''} ${e.overdue?'overdue':''}" ${attrs} title="${esc((e.overdue?'Не вышло в срок · ':'')+KIND[e.kind]+' · '+(e.status||'')+' · '+(e.title||'')+(e.note?' · '+e.note:''))}">${esc(label)}</button>`;
+  return `<button class="ev ${e.kind} ${done?'done':''} ${e.overdue?'overdue':''} ${evDone(e)?'fin':''}" ${evReg(e)} title="${esc(evState(e).head+' · '+(e.title||'')+' — нажми: что можно сделать')}">${evDone(e)&&(e.kind==='plan'||e.kind==='ig')?'✓ ':''}${esc(label)}</button>`;
+}
+
+// ---- 02.12 Irina: «нажимаешь на календарь — хочется понимать, что можно нажать и выпустить в лайв»
+let EVREG=[];
+function evReg(e){EVREG.push(e);return `data-ev="${EVREG.length-1}"`;}
+const isCheck=e=>e.kind==='plan'&&/^\s*проверить/i.test(e.title||'');
+const evDone=e=>e.kind==='article'||e.kind==='article_upd'||e.kind==='ig_live'||(e.kind==='plan'&&!isCheck(e)&&/publish|вышл|в лайве/i.test(e.status||''))||(e.kind==='ig'&&e.status==='Published');
+const ON_MAC=/Macintosh/.test(navigator.userAgent)&&!('ontouchend' in document);
+function evState(e){
+  const d=fmtDate(e.date);
+  if(e.kind==='article') return {head:'Статья вышла '+d,body:'Живая статья на сайте.'};
+  if(e.kind==='article_upd') return {head:'Статья обновлена '+d,body:e.note||'Правка в лайве.'};
+  if(e.kind==='ig_live') return {head:'Вышло в инстаграме '+d,body:'Пост в ленте.'};
+  if(e.kind==='queue') return {head:'Статья в очереди на '+d,body:'Стоит в docs/PUBLISH_QUEUE.md, на сайте её ещё нет.'};
+  if(isCheck(e)) return {head:'Проверка статьи, '+d,body:'Задача на проверку цифр Google после правки. Делать в этот день или позже: раньше данных не будет.'};
+  if(e.kind==='plan') return evDone(e)?{head:'Уже в лайве',body:'Работа по этой строке вышла. Строку можно закрыть: «Сделано» уберёт её из календаря.'}
+    :{head:(e.overdue?'Не вышло в срок · стояло на ':'Статья в плане на ')+d,body:'Статьи на сайте ещё нет.'};
+  if(e.kind==='ig'){
+    if(e.status==='Published') return {head:'Пост уже вышел',body:'В Notion отмечен как опубликованный.'};
+    if(e.status==='Scheduled') return {head:'Заряжен автовыпуск на '+d,body:'Выйдет сам в 09:00 (последнее окно 14:30), если Мак не спит. После выхода — закрепить первый комментарий руками. Выпустить раньше — кнопкой ниже.'};
+    return {head:(e.overdue?'Не вышло в срок · стояло на ':'Пост в плане на ')+d,body:'Статус: '+(e.status||'в плане')+'. Автовыпуск не заряжен: выйдет только после твоего «ок».'};
+  }
+  return {head:KIND[e.kind]||'',body:''};
+}
+function evPublishPrompt(e){
+  return [`Доведи до лайва статью из календаря Workspace (план на ${fmtDate(e.date)}):`,`«${e.title}»`,
+  `Репозиторий: iramum/NEMAX-web. Скиллы: /nemax-insight (бриф и текст), /nemax-publish (вёрстка и публикация).`,
+  e.slug?`Слаг: ${e.slug}`:'', e.url?`Карточка Notion: ${e.url}`:'',
+  ``,`Сначала проверь, где она сейчас: docs/PUBLISH_QUEUE.md, ARTICLE_REGISTRY, папки брифов и статей, ветки claude/*. Нет текста — начни с /nemax-insight; текст готов — /nemax-publish. Тема уже закрыта живой статьёй — скажи и предложи донастройку.`,
+  `Перед работой: CLAUDE.md репо целиком; живые статьи — снимок 02_WEBSITE:/seo/live/.`,
+  `Покажи мне 🔴-пункты и обложку на выбор. Публикация только по моему «ок». После выхода в той же сессии: витрина, журнал workspace/canon/live_edits.json, строка в plan.json → done, коммит и push.`].filter(Boolean).join('\n');
+}
+function evCheckPrompt(e){
+  const a=art(e.slug);
+  return [`Проверка из календаря Workspace (${fmtDate(e.date)}):`,e.title,
+  `Репозиторий: iramum/NEMAX-web.`, e.slug?`Статья: https://nemax-finance.com/article/${e.slug}`:'',
+  a.gsc?`Сейчас в Workspace за 28 дней: ${a.gsc.clicks} кликов, ${a.gsc.impr} показов, позиция ${a.gsc.pos??'—'}; группа ${GN[a.group]||'—'}.`:'',
+  ``,`Цифры возьми из ветки workspace-data (latest.json и history/) и из Search Console, сравни «до правки» и «после». Скажи вывод одной фразой и что поправить; текст статьи — снимок 02_WEBSITE:/seo/live/<slug>.md.`,
+  `В лайве ничего не правь без моего «ок». После — строка в workspace/canon/plan.json → done, коммит и push.`].filter(Boolean).join('\n');
+}
+function evTunePrompt(e){
+  const a=art(e.slug);
+  return [`Донастрой живую статью /article/${e.slug}${a.title?` — «${a.title}»`:''}`,`Репозиторий: iramum/NEMAX-web. Скилл: /nemax-publish.`,`https://nemax-finance.com/article/${e.slug}`,
+  a.gsc?`Цифры за 28 дней: ${a.gsc.clicks} кликов, ${a.gsc.impr} показов, позиция ${a.gsc.pos??'—'}, группа ${GN[a.group]||'—'}.`:'',
+  (a.edits||[]).length?`Прошлые правки: ${(a.edits||[]).map(x=>x.date+' — '+x.what).join(' | ')}`:'',
+  ``,`Перед правкой: CLAUDE.md репо целиком; что на сайте — снимок 02_WEBSITE:/seo/live/${e.slug}.md (пакет может отставать). Скажи, что донастроить и почему, по цифрам Search Console.`,
+  `После правки в лайве в этой же сессии: live_edits.json, пакет, коммит и push. Публикация только по моему «ок».`].filter(Boolean).join('\n');
+}
+function evIgPrompt(e){
+  return [`/nemax-ig-next`,`Выпусти в инстаграм пост из календаря Workspace: «${e.title}»`,
+  `Дата в плане: ${fmtDate(e.date)}. Статус в Notion: ${e.status||'—'}.${e.url?` Карточка: ${e.url}`:''}`,
+  ``,`1. python3 .claude/skills/nemax-ig-tracker/ig_autopost.py --list — заряжен ли job на этот пост и не вышел ли он уже.`,
+  `2. Свежий экспорт кадров из Figma и хост (провенанс-гейт), капшен и первый комментарий из out/.`,
+  `3. Покажи мне обложку, капшен и куда ведёт ссылка. Публикуй только после моего «ок, публикуй» в этой сессии.`,
+  `4. Если job был в очереди — после ручной публикации маркер out/PUBLISHED_<job>.json, иначе крон выпустит дубль; --list должен показать DONE.`,
+  `5. Notion → Published, UTM_REGISTRY, автоответ на слово, скажи мне закрепить первый комментарий.`].join('\n');
+}
+function igOpen(txt){
+  copyText(txt);
+  if(ON_MAC){location.href='antigravity-ide://anthropic.claude-code/open?prompt='+encodeURIComponent(txt);return true;}
+  return false;
+}
+function evDialog(e){
+  const st=evState(e), d=document.createElement('div'); d.className='dlg-bg';
+  const a=e.slug?art(e.slug):null, liveArt=a&&a.live;
+  const B=(id,l,cls='ghost')=>`<button class="btn sm ${cls}" data-x="${id}">${l}</button>`;
+  const L=(href,l,cls='ghost')=>`<a class="btn sm ${cls}" href="${esc(href)}" target="_blank" rel="noopener">${l}</a>`;
+  let acts='', foot='';
+  if(e.kind==='article'||e.kind==='article_upd'){
+    acts=L(`https://nemax-finance.com/article/${e.slug}`,'Открыть на сайте →','fill')+B('stats','Цифры статьи')+B('tune','Донастроить в Claude Code →');
+  }else if(e.kind==='ig_live'){
+    acts=e.url?L(e.url,'Открыть в инстаграме →','fill'):'';
+  }else if(e.kind==='queue'){
+    acts=B('publish','Заверстать и выпустить в Claude Code →','fill')+B('queue','Очередь');
+  }else if(isCheck(e)){
+    acts=B('check','Проверить в Claude Code →','fill')+(liveArt?B('stats','Цифры статьи'):'')+(e.id?B('resched','Перенести')+B('done','Сделано'):'');
+  }else if(e.kind==='plan'){
+    acts=evDone(e)?(liveArt?L(`https://nemax-finance.com/article/${e.slug}`,'Открыть на сайте →','fill'):'')+(e.id?B('done','Сделано, убрать из календаря'):'')
+      :B('publish','Написать и выпустить в Claude Code →','fill')+(e.id?B('resched','Перенести')+B('done','Сделано'):'');
+    if(e.url) acts+=L(e.url,'Notion →');
+  }else if(e.kind==='ig'){
+    if(e.status!=='Published') acts=B('ig',(e.status==='Scheduled'?'Выпустить сейчас, не ждать':'Выпустить в инстаграм')+(ON_MAC?' → Claude Code на Маке':' (с Мака)'),'fill');
+    if(e.id) acts+=B('resched','Перенести');
+    if(e.url) acts+=L(e.url,'Notion →');
+    foot=ON_MAC?'Инстаграм выпускается только с Мака: кадры из Figma, ключ Meta и очередь автовыпуска лежат там. Кнопка откроет Claude Code в редакторе с готовым заданием (копия — в буфере).'
+      :'Инстаграм выпускается только с Мака: кадры из Figma, ключ Meta и очередь автовыпуска лежат там. С телефона кнопка скопирует задание — вставь его в Claude Code на Маке.';
+  }
+  const cloud=['tune','publish','check'];
+  d.innerHTML=`<div class="dlg"><div class="m" style="color:var(--muted);font-size:12px">${esc(KIND[e.kind]||'')}</div>
+    <h2 style="margin:4px 0 8px">${esc(st.head)}</h2>
+    <p style="margin:0 0 10px;font-weight:500">${esc(e.title||'')}</p>
+    <p class="sub" style="margin:0">${esc(st.body)}</p>
+    ${e.kind!=='article_upd'&&e.note?`<p class="sub" style="margin:8px 0 0">${esc(e.note)}</p>`:''}
+    <div class="acts" style="flex-wrap:wrap">${acts}${B('x','Закрыть','quiet')}</div>
+    ${foot?`<p class="sub" style="margin:10px 0 0;font-size:12px">${esc(foot)}</p>`:''}
+    ${acts.match(/data-x="(tune|publish|check)"/)?'<p class="sub" style="margin:10px 0 0;font-size:12px">Claude Code откроется в облаке с готовым заданием в поле ввода — проверь и отправь. Публикация всегда только по твоему «ок».</p>':''}
+    <p class="sub" id="ev-msg" style="margin:8px 0 0"></p></div>`;
+  document.body.appendChild(d);
+  d.addEventListener('click',async ev=>{
+    const t=ev.target.closest('[data-x]'); if(ev.target===d){d.remove();return;} if(!t) return;
+    const x=t.dataset.x;
+    if(x==='x'){d.remove();return;}
+    if(x==='stats'){d.remove();tab='articles';artFilter='all';render();const el=document.getElementById('a-'+e.slug);if(el){el.querySelector('details').open=true;el.scrollIntoView({block:'start'});scrollBy(0,-16);}return;}
+    if(x==='queue'){d.remove();tab='queue';render();return;}
+    if(x==='resched'){d.remove();planDialog({id:e.id,title:e.title,kind:e.kind==='ig'?'ig':'article',slug:e.slug||''});return;}
+    if(x==='tune'){copyAndOpen(evTunePrompt(e));d.remove();toast('Задание стоит в поле Claude Code (и в буфере). Проверь и отправь.',5000);return;}
+    if(x==='publish'){copyAndOpen(evPublishPrompt(e));d.remove();toast('Задание стоит в поле Claude Code (и в буфере). Проверь и отправь.',5000);return;}
+    if(x==='check'){copyAndOpen(evCheckPrompt(e));d.remove();toast('Задание стоит в поле Claude Code (и в буфере). Проверь и отправь.',5000);return;}
+    if(x==='ig'){const opened=igOpen(evIgPrompt(e));d.remove();toast(opened?'Открываю Claude Code на Маке с заданием (и в буфере). Проверь и отправь.':'Задание в буфере. Вставь его в Claude Code на Маке.',6000);return;}
+    if(x==='done'){
+      if(LOCAL){d.querySelector('#ev-msg').textContent='Локальный просмотр: в GitHub не пишу.';return;}
+      t.disabled=true;t.textContent='Сохраняю…';
+      try{const items=await savePlan(its=>{const it=its.find(y=>y.id===e.id);if(it){it.done=true;it.done_at=todayIso();}},`plan: сделано — ${(e.title||'').slice(0,60)}`);
+        D.calendar=(D.calendar||[]).filter(y=>y.id!==e.id);reconcilePlan(items.filter(y=>!y.done));d.remove();render();toast('Сделано: строка ушла из календаря');}
+      catch(err){t.disabled=false;t.textContent='Сделано';dlgErr(d.querySelector('#ev-msg'),err.message==='perm'?PERM_MSG:'Не сохранилось: '+err.message,err.message==='perm');}
+    }
+  });
 }
 function overdueBlock(){
   const od=(D.calendar||[]).filter(e=>e.overdue).sort((a,b)=>b.date.localeCompare(a.date));
@@ -603,6 +722,7 @@ function reconcilePlan(items){
   const t=todayIso();
   D.calendar=D.calendar||[];
   for(const p of items){
+    if(p.done){D.calendar=D.calendar.filter(e=>e.id!==p.id);continue;}
     const kind=p.kind==='ig'?'ig':'plan';
     const ex=D.calendar.find(e=>e.id&&e.id===p.id);
     if(ex){ if(ex.date!==p.date){ex.date=p.date;ex.overdue=p.date<t;} ex.title=p.title; }
@@ -1099,12 +1219,13 @@ function navHtml(){
 }
 function drawer(open){$('#drawer').classList.toggle('open',open);$('#drawerBg').classList.toggle('open',open);document.body.style.overflow=open?'hidden':'';}
 function render(){
+  EVREG=[];
   navHtml();
   $('#view').innerHTML=({today:()=>MQ.matches?vTodayM():vToday(),calendar:vCalendar,ideas:vIdeas,articles:vArticles,people:vPeople,keywords:vKeywords,research:vResearch,queue:vQueue,how:vHow,more:vMore,instagram:vInstagram})[tab]();
   const r=$('#refresh'); if(r) r.onclick=refresh;
 }
 document.addEventListener('click',e=>{
-  const b=e.target.closest('[data-tab],[data-af],[data-kf],[data-open],[data-go],[data-gf],[data-more],[data-if],[data-is],[data-ia],[data-pa],[data-write-plan],[data-cal],[data-calday],[data-layer],[data-href],[data-plan-new],[data-plan-from],[data-resched],[data-drawer],[data-refresh],[data-sync]'); if(!b) return;
+  const b=e.target.closest('[data-ev],[data-tab],[data-af],[data-kf],[data-open],[data-go],[data-gf],[data-more],[data-if],[data-is],[data-ia],[data-pa],[data-write-plan],[data-cal],[data-calday],[data-layer],[data-href],[data-plan-new],[data-plan-from],[data-resched],[data-drawer],[data-refresh],[data-sync]'); if(!b) return;
   if(b.dataset.drawer){drawer(b.dataset.drawer==='open');return;}
   if(b.dataset.sync){syncErr='';syncPending();render();return;}
   if(b.dataset.refresh){drawer(false);refresh();return;}
@@ -1119,6 +1240,7 @@ document.addEventListener('click',e=>{
   }
   if(b.dataset.is){ideaStatus=b.dataset.is;ideaFilter='all';render();return;}
   if(b.dataset.writePlan!=null){startWriteIdea({source:'plan',keyword:b.dataset.writePlan,why:'стоит в плане публикаций'});return;}
+  if(b.dataset.ev!=null){const ev=EVREG[+b.dataset.ev];if(ev)evDialog(ev);return;}
   if(b.dataset.calday!=null){calSel=b.dataset.calday||null;render();return;}
   if(b.dataset.planNew){planDialog({});return;}
   if(b.dataset.planFrom!=null){planDialog({title:b.dataset.planFrom,kind:b.dataset.planKind||'article'});return;}

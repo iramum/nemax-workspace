@@ -366,6 +366,8 @@ function spark(w){
     <polyline points="${pts}" fill="none" stroke="#002CD2" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>
     <div class="spcap">Показы по неделям, ${esc(w[0][0])} → ${esc(w[w.length-1][0])}; ${weekTail()}</div>`;
 }
+// 06.12.2026: робот в Google (шаблонные запросы best/cheap/hire … loan, 0 кликов, ОАЭ, компьютер) вычитает collect.py
+const robotNote=a=>a&&a.robot&&a.robot.impr?`<div class="spcap">Без робота: вычтено ${fmt(a.robot.impr)} показов за 28 дней (${(a.robot.queries||[]).slice(0,2).map(q=>'«'+esc(q)+'»').join(', ')}). Это не люди: 0 кликов, только ОАЭ и компьютер.</div>`:'';
 const gscBtn=a=>a&&a.gsc_inspect_url?`<a class="btn sm ghost" href="${esc(a.gsc_inspect_url)}" target="_blank" rel="noopener">Search Console →</a>`:'';
 const pillG=g=>`<span class="pill ${g}">${GL[g]} · ${GN[g]}</span>`;
 
@@ -378,7 +380,7 @@ function vToday(){
   h+=`<div class="tiles">
     <button class="tile cobalt" data-go="articles"><span class="circ">→</span><div class="l">Клики из Google</div><div class="v num">${fmt(t.clicks)}</div><div class="w">${deltaWhite(t.clicks,t.clicks_prev)} к прошлым 28 дням</div><div class="s">данные Google по ${esc(fmtDate(D.gsc_last_day))}</div></button>
     <button class="tile" data-go="articles"><span class="circ">→</span><div class="l">Статей на сайте</div><div class="v num">${t.live}</div><div class="w">${t.groups.A||0} работают, ${t.groups.D||0} погасли</div><div class="s">сайт опубликован ${esc(pubDate())}</div></button>
-    <button class="tile" data-go="articles"><span class="circ">→</span><div class="l">Показы в Google</div><div class="v num">${fmt(t.impr)}</div><div class="w">${delta(t.impr,t.impr_prev)} к прошлым 28</div><div class="s">все статьи</div></button>
+    <button class="tile" data-go="articles"><span class="circ">→</span><div class="l">Показы в Google</div><div class="v num">${fmt(t.impr)}</div><div class="w">${delta(t.impr,t.impr_prev)} к прошлым 28</div><div class="s">${t.robot_impr?`без робота: вычтено ${fmt(t.robot_impr)} показов шаблонных запросов`:'все статьи'}</div></button>
     <button class="tile ${t.apply_clicks<t.apply_clicks_prev?'warm':''}" data-go="articles"><span class="circ">→</span><div class="l">Клики в заявку</div><div class="v num">${t.apply_clicks}</div><div class="w">${delta(t.apply_clicks,t.apply_clicks_prev)} к прошлым 28</div><div class="s">визитов со статей ${t.sessions} (только с согласием cookie)</div></button>
   </div>`;
   h+=syncBanner();
@@ -433,7 +435,7 @@ function vTodayM(){
     ${capped('mplan',D.plan,4,(p,k)=>{const a=art(p.slug);return `<button class="prow ${p.action==='gsc'?'warm':''}" data-open="${esc(p.slug)}"><span class="n">${k+1}</span><div class="g"><div class="t">${esc(planRu(p))}</div><div class="m">${esc(a.title||p.slug)}</div></div></button>`})||'<div class="empty">Срочного нет.</div>'}</div>`;
   h+=`<div class="mstats">
     <button class="mstat" data-go="articles"><div class="v">${fmt(t.clicks)}</div><div class="k">кликов Google</div><div class="d">${delta(t.clicks,t.clicks_prev)}</div></button>
-    <button class="mstat" data-go="articles"><div class="v">${fmt(t.impr)}</div><div class="k">показов</div><div class="d">${delta(t.impr,t.impr_prev)}</div></button>
+    <button class="mstat" data-go="articles"><div class="v">${fmt(t.impr)}</div><div class="k">показов${t.robot_impr?' без робота':''}</div><div class="d">${delta(t.impr,t.impr_prev)}</div></button>
     <button class="mstat" data-go="articles"><div class="v">${t.apply_clicks}</div><div class="k">в заявку</div><div class="d">${delta(t.apply_clicks,t.apply_clicks_prev)}</div></button>
     <button class="mstat" data-go="articles"><div class="v">${t.live}</div><div class="k">статей</div><div class="d" style="color:var(--muted)">${t.groups.D||0} погасли</div></button></div>`;
   const evs=calEvents(), now=new Date(), days=[...Array(7)].map((_,k)=>{const d=new Date(now);d.setDate(now.getDate()+k);return iso(d);});
@@ -496,7 +498,7 @@ function articleCard(a){
       <div class="met"><div class="k">В заявку</div><div class="v">${ga.apply_clicks||0}</div><div class="d">${delta(ga.apply_clicks||0,gp.apply_clicks||0)}</div></div>
       <div class="met"><div class="k">Индекс</div><div class="v" style="font-size:14px;font-weight:500;padding-top:4px">${notIdx?'<span class="d-down">нет</span>':ix.verdict?'да':'—'}</div><div class="d" style="color:var(--muted)">${esc(ix.last_crawl?'обход '+fmtDate(ix.last_crawl):'')}</div></div>
     </div>
-    ${spark(a.weekly)}
+    ${spark(a.weekly)}${robotNote(a)}
     <div class="acts"><a class="btn sm fill" href="${esc(a.url)}" target="_blank" rel="noopener">Открыть статью →</a>${gscBtn(a)}</div>
     <details><summary>Запросы и что донастроить →</summary>
       ${opp.length?`<p class="sub" style="margin:12px 0 8px">В топ-15 без кликов — подстроить заголовок или H2:</p><div class="rows">${opp.map(o=>`<div class="rowt win"><div class="g"><div class="t" style="font-weight:400">${esc(o.query)}</div></div><span class="pill up">${o.impr} @ ${o.pos}</span></div>`).join('')}</div>`:''}

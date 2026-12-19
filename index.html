@@ -372,6 +372,64 @@ const gscBtn=a=>a&&a.gsc_inspect_url?`<a class="btn sm ghost" href="${esc(a.gsc_
 const pillG=g=>`<span class="pill ${g}">${GL[g]} · ${GN[g]}</span>`;
 
 // ---------------------------------------------------------------- Сегодня
+function dailyPlan(){
+  const day=todayIso(), tasks=[], seen=new Set();
+  const saved=JSON.parse(store.get('ws_daily_v1')||'null');
+  const done=new Set(saved?.day===day?saved.ids:[]);
+  const add=(id,title,why,step,buttons)=>{
+    if(seen.has(id))return;
+    seen.add(id);
+    tasks.push({id,title,why,step,buttons});
+  };
+  const events=(D.calendar||[]).filter(e=>['plan','queue'].includes(e.kind)&&e.date<=day&&!/^(published|done|live|вышла|в лайве|готово|отменено)$/i.test(e.status||'')).sort((a,b)=>a.date.localeCompare(b.date));
+  for(const e of events){
+    const check=e.task==='check'||/проверк/i.test(e.status||'');
+    add('event:'+(e.id||e.date+e.title),e.title,(e.date<day?'Срок прошёл · ':'Сегодня · ')+fmtDate(e.date),
+      check?'Сравните показы, клики и позиции за указанный период. Запишите вывод и дату следующей проверки.':e.kind==='queue'?'Проверьте, вышла ли статья. Если нет, уточните дату в очереди.':'Откройте задачу и проверьте, что осталось до публикации. При необходимости перенесите срок.',
+      `<button class="btn sm" ${evReg(e)}>Открыть задачу →</button>`);
+  }
+  const plans=D.plan||[];
+  const articleTask=p=>{
+    const a=art(p.slug);
+    const step=p.action==='gsc'?'Проверьте URL в Search Console. Если страница доступна для индексации и ещё не в индексе, отправьте запрос.':
+      /просад|падени/i.test(p.do)?'Сравните два периода по запросам страницы. Найдите запрос с наибольшей потерей кликов и проверьте, изменились ли показы или позиция.':
+      /H2|заголов/i.test(p.do)?'Проверьте, отвечает ли первый абзац на запрос. Уточните заголовок или H2 и назначьте повторную проверку через 28 дней.':'Откройте статистику статьи и выберите одну правку по данным запросов.';
+    add('article:'+p.slug,p.do+' · '+(a.title||p.slug),p.why,step,`<button class="btn sm" data-open="${esc(p.slug)}">К статье →</button>`+(p.action==='gsc'?gscBtn(a):''));
+  };
+  for(const a of D.alerts||[])if(a.level==='high'&&a.slug)articleTask(plans.find(p=>p.slug===a.slug)||{slug:a.slug,do:'Проверить статью',why:a.text});
+  plans.forEach(articleTask);
+  if(!tasks.length)add('calendar','Составить план публикаций','На сегодня нет срочных задач.','Выберите тему из новых идей и добавьте её в календарь.',`<button class="btn sm" data-go="ideas">К идеям →</button>`);
+  const pending=tasks.filter(t=>!done.has(t.id)), finished=tasks.filter(t=>done.has(t.id));
+  const row=t=>`<div class="rowt" style="align-items:flex-start;overflow-wrap:anywhere"><div class="g">
+    ${pending[0]===t?'<div class="pill" style="margin-bottom:8px">Сейчас</div>':''}
+    <div class="t" style="white-space:normal">${esc(t.title)}</div>
+    <div class="m" style="white-space:normal">${esc(t.why)}</div>
+    ${done.has(t.id)?'':`<div style="font-size:14px;line-height:1.45;margin-top:8px">${esc(t.step)}</div>`}
+    <div class="acts" style="margin-top:10px;flex-wrap:wrap">${done.has(t.id)?'':t.buttons}<button class="btn sm" data-daily="${esc(t.id)}">${done.has(t.id)?'Вернуть':'✓ Готово'}</button></div></div></div>`;
+  return `<div class="card" data-day="${day}"><div class="ctitle">План на день<span class="sp"></span><span class="pill">${finished.length} из ${tasks.length}</span></div>
+    <div class="rows">${pending.slice(0,3).map(row).join('')||'<div class="empty">На сегодня всё выполнено.</div>'}</div>
+    ${pending.length>3?`<details><summary class="btn">Ещё задач · ${pending.length-3}</summary>${pending.slice(3).map(row).join('')}</details>`:''}
+    ${finished.length?`<details><summary class="btn">Выполнено · ${finished.length}</summary>${finished.map(row).join('')}</details>`:''}
+    <div style="font-size:12px;padding:12px 0;color:var(--body)">Отметки сохраняются до конца дня в этом браузере. Данные от ${esc(fmtDate(D.generated_at.slice(0,10)))}</div></div>`;
+}
+function checkDay(){
+  const panel=$('#view [data-day].card');
+  if(panel && panel.dataset.day!==todayIso() && tab==='today' && !document.hidden)render();
+}
+setInterval(checkDay,60000);
+document.addEventListener('visibilitychange',checkDay);
+document.addEventListener('click',e=>{
+  const button=e.target.closest('[data-daily]');
+  if(!button)return;
+  const day=todayIso(),id=button.dataset.daily;
+  const saved=JSON.parse(store.get('ws_daily_v1')||'null');
+  const ids=new Set(saved?.day===day?saved.ids:[]);
+  if(ids.has(id))ids.delete(id);else ids.add(id);
+  const value=JSON.stringify({day,ids:[...ids]});
+  store.set('ws_daily_v1',value);
+  if(store.get('ws_daily_v1')!==value){toast('Браузер не сохранил отметку');return;}
+  render();
+});
 function vToday(){
   const t=D.totals, urgent=D.alerts.filter(a=>a.level==='high'), watch=D.alerts.filter(a=>a.level==='mid'), win=D.alerts.filter(a=>a.level==='win');
   const gtot=Object.values(t.groups).reduce((a,b)=>a+b,0)||1;
@@ -387,10 +445,7 @@ function vToday(){
   h+=calStrip();
   h+=remindersCard();
   h+=`<div class="cols"><div>
-    <div class="card"><div class="ctitle">План на день<span class="sp"></span><span class="pill">${D.plan.length}</span></div><div class="rows">
-    ${D.plan.map(p=>{const a=art(p.slug);return `<div class="rowt ${p.action==='gsc'?'warm':''}"><div class="g"><div class="t">${esc(planRu(p))}</div><div class="m">${esc(a.title||p.slug)}</div><div class="m">${esc(p.why)}</div>
-      ${p.action==='gsc'?`<div class="acts" style="margin-top:8px">${gscBtn(a)}</div>`:''}</div><button class="circ" style="border:0" data-open="${esc(p.slug)}" aria-label="Открыть">→</button></div>`}).join('')||'<div class="empty">Срочного нет.</div>'}
-    </div></div>
+    ${dailyPlan()}
     <div class="card"><div class="ctitle">Где стоят ${t.live} статей</div>
       <div class="bar">${Object.keys(GN).map(g=>`<span style="width:${(t.groups[g]||0)/gtot*100}%;background:${GCOL[g]}"></span>`).join('')}</div>
       <div class="legend">${Object.keys(GN).map(g=>`<button class="chip" data-gf="${g}">${GL[g]} ${GN[g]} · ${t.groups[g]||0}</button>`).join('')}</div></div>
@@ -413,7 +468,7 @@ function vToday(){
 const MQ=matchMedia('(max-width:899px)');
 function nextWrite(){
   // 1) статья из плана или очереди на сегодня или просроченная; 2) иначе лучшая тема робота
-  const t=todayIso(), done=e=>/publish|done|live|вышл|в лайве/i.test(e.status||'');
+  const t=todayIso(), done=e=>e.task==='check'||/проверк/i.test(e.status||'')||/publish|done|live|вышл|в лайве/i.test(e.status||'');
   const due=(D.calendar||[]).filter(e=>(e.kind==='plan'||e.kind==='queue')&&e.date<=t&&!done(e)).sort((a,b)=>b.date.localeCompare(a.date))[0];
   if(due) return {label:due.date<t?'Не вышло в срок — дописать':'По плану на сегодня',title:due.title,why:`стояло на ${fmtDate(due.date)}${due.status?' · '+due.status:''}`,plan:due.title};
   const soon=(D.calendar||[]).filter(e=>e.kind==='plan'&&e.date>t&&!done(e)).sort((a,b)=>a.date.localeCompare(b.date))[0];
@@ -428,11 +483,10 @@ function vTodayM(){
   const today=new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
   const nw=nextWrite();
   let h=`<div class="date" style="font-size:13px;color:var(--body);font-weight:400">${esc(today[0].toUpperCase()+today.slice(1))}</div><h1>Доброе утро, Ирина</h1>`;
+  h+=dailyPlan();
   if(nw) h+=`<div class="hero"><div class="l">${esc(nw.label)}${nw.src?' · '+esc(nw.src):''}</div><div class="t">${esc(nw.title)}</div><div class="w">${esc(nw.why)}</div>
     <div class="acts">${nw.plan!=null?`<button class="btn on-blue" data-write-plan="${esc(nw.plan)}">Написать →</button>`:`<button class="btn on-blue" data-ia="write" data-ix="${nw.ix}">Написать →</button><button class="btn ghost-blue" data-ia="reject" data-ix="${nw.ix}">Отклонить</button>`}<button class="btn ghost-blue" data-tab="ideas">Другие темы</button></div></div>`;
   h+=syncBanner()+remindersCard();
-  h+=`<div class="card"><div class="ctitle">План на день<span class="sp"></span><span class="pill">${D.plan.length}</span></div>
-    ${capped('mplan',D.plan,4,(p,k)=>{const a=art(p.slug);return `<button class="prow ${p.action==='gsc'?'warm':''}" data-open="${esc(p.slug)}"><span class="n">${k+1}</span><div class="g"><div class="t">${esc(planRu(p))}</div><div class="m">${esc(a.title||p.slug)}</div></div></button>`})||'<div class="empty">Срочного нет.</div>'}</div>`;
   h+=`<div class="mstats">
     <button class="mstat" data-go="articles"><div class="v">${fmt(t.clicks)}</div><div class="k">кликов Google</div><div class="d">${delta(t.clicks,t.clicks_prev)}</div></button>
     <button class="mstat" data-go="articles"><div class="v">${fmt(t.impr)}</div><div class="k">показов${t.robot_impr?' без робота':''}</div><div class="d">${delta(t.impr,t.impr_prev)}</div></button>

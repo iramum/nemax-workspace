@@ -629,7 +629,7 @@ function findDetail(x){
   const sec=t=>`<div class="ctitle" style="font-size:14px;margin:20px 0 10px">${t}</div>`;
   const t=x.table;
   return `<div class="card" id="find-detail">
-    <div class="ctitle">${esc(x.n)} ${esc(x.label)}<span class="sp"></span><a class="btn sm ghost" href="${esc(x.notion)}" target="_blank" rel="noopener">Как видит команда ↗</a></div>
+    <div class="ctitle">${esc(x.n)} ${esc(x.label)}<span class="sp"></span><a class="btn sm ghost" href="${esc(x.notion)}" target="_blank" rel="noopener">Копия в Notion ↗</a></div>
     <div style="font-size:20px;font-weight:500;margin:-4px 0 10px">→ ${esc(x.out)}</div>
     <p class="sub" style="margin:0">${esc(x.how)}</p>
     ${sec('Что увидели')}${li(x.find)}
@@ -650,7 +650,7 @@ function vFindings(){
   const R=F.releases[0], it=R.items, sel=it.find(x=>x.id===findSel);
   const opens=it.reduce((n,x)=>n+(x.open||[]).length,0);
   return `<div class="topline"><div class="sp"><h1>${esc(R.title)}</h1><p class="sub" style="margin:4px 0 18px;max-width:760px">${esc(R.intro)}</p></div>
-      <div class="upd">${esc(fmtDate(R.date))}<br><a href="${esc(R.notion)}" target="_blank" rel="noopener" style="color:var(--blue)">Версия команды в Notion ↗</a></div></div>
+      <div class="upd">${esc(fmtDate(R.date))}<br><a href="${esc(R.notion)}" target="_blank" rel="noopener" style="color:var(--blue)">Копия в Notion (личная) ↗</a></div></div>
     <div class="head"><h2>Что собрали → что получили</h2><span class="sp"></span><span class="pill rose">🔴 ${opens} решить тебе</span></div>
     <div class="tiles">${it.map(x=>`<button class="tile ${findSel===x.id?'cobalt':''}" data-find="${esc(x.id)}"><span class="circ">${findSel===x.id?'↓':'→'}</span><div class="v">${esc(x.n)}</div><div class="l">${esc(x.label)}</div><div class="w" style="margin-top:10px">→ ${esc(x.out)}</div>${(x.open||[]).length?`<div class="s" style="margin-top:6px">🔴 ${x.open.length}</div>`:''}</button>`).join('')}</div>
     ${sel?findDetail(sel):''}

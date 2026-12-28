@@ -331,7 +331,7 @@ const REPO='iramum/NEMAX-web', DATA_BRANCH='workspace-data', WF='workspace-colle
 const GL={A:'А',B:'Б',C:'В',D:'Г',N:'Н'};
 const GN={A:'Работает',B:'Топ-10, нет кликов',C:'Позиции 11–30',D:'Погасла',N:'Новая'};
 const GCOL={A:'#002CD2',B:'#7D93F5',C:'#C4CEFA',D:'#F06A85',N:'#14161F'};
-const NAV=[['today','Сегодня','Твой день и что горит'],['calendar','Календарь','Что вышло и что в плане'],['ideas','Темы','Что написать дальше'],['articles','Статьи','Все статьи и их цифры'],['people','Аудитории','Кто клиент и что болит'],['keywords','Ключи','База ключей SEO'],['research','Ресёрч','Аудиты, Reddit, AI-запросы'],['queue','Очередь','Что ждёт выхода'],['how','Как устроено','Скиллы и шаги под капотом'],['instagram','Инстаграм','Позже']];
+const NAV=[['today','Сегодня','Твой день и что горит'],['calendar','Календарь','Что вышло и что в плане'],['ideas','Темы','Что написать дальше'],['articles','Статьи','Все статьи и их цифры'],['people','Аудитории','Кто клиент и что болит'],['keywords','Ключи','База ключей SEO'],['research','Ресёрч','Аудиты, Reddit, AI-запросы'],['queue','Очередь','Что ждёт выхода'],['how','Как устроено','Скиллы и шаги под капотом'],['findings','Разбор и план','Что узнали из данных и что делаем']];
 const MOBILE_NAV=['today','calendar','ideas','articles','people'];
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -608,6 +608,58 @@ function vQueue(){
       ${q.live?`<div class="acts"><a class="btn sm fill" href="https://nemax-finance.com/article/${esc(q.slug)}" target="_blank" rel="noopener">Открыть →</a>${gscBtn(art(q.slug))}</div>`:''}</div>`).join('')||'<div class="card empty">Очередь пуста.</div>'}`;
 }
 const vInstagram=()=>`<h1>Инстаграм</h1><div class="card"><div class="ctitle">Следующим этапом</div><p class="sub" style="margin:0">Посты, сторис, статистика и контент-календарь переедут сюда, когда сторона статей устоится.</p></div>`;
+
+// ---------------------------------------------------------------- Разбор и план (28.12.2026)
+// Разбор данных месяца и её план работы: workspace/canon/findings.json в NEMAX-web (приватное репо, её ключ).
+// Собирается скриптом 05_OPERATIONS:/reports/findings_2812/build_findings_json.py; команде та же правда — в Notion
+// без пунктов 🔴 (поле open и план видит только она). Ссылка на плитку: ?#f-<id>, например #f-words.
+const FINDINGS_PATH='workspace/canon/findings.json';
+let findSel=(location.hash||'').startsWith('#f-')?location.hash.slice(3):null;
+if(findSel) tab='findings';
+async function loadFindings(){
+  D._findings=null;
+  try{
+    const r=LOCAL?await fetch('findings.json',{cache:'no-store'}):await gh(`/repos/${REPO}/contents/${FINDINGS_PATH}?ref=main&t=${Date.now()}`,{accept:'application/vnd.github.raw+json',cache:'no-store'});
+    D._findings=r.ok?await r.json():{error:r.status===404?'Разбора ещё нет в main: робот вливает ветку за несколько минут, потом обнови страницу.':'GitHub ответил '+r.status};
+  }catch(e){D._findings={error:String(e.message||e)};}
+  if(tab==='findings') render();
+}
+function findDetail(x){
+  const li=(arr,cls='')=>`<div class="rows">${arr.map(s=>`<div class="rowt ${cls}"><div class="g"><div class="t" style="font-weight:400">${esc(s)}</div></div></div>`).join('')}</div>`;
+  const sec=t=>`<div class="ctitle" style="font-size:14px;margin:20px 0 10px">${t}</div>`;
+  const t=x.table;
+  return `<div class="card" id="find-detail">
+    <div class="ctitle">${esc(x.n)} ${esc(x.label)}<span class="sp"></span><a class="btn sm ghost" href="${esc(x.notion)}" target="_blank" rel="noopener">Как видит команда ↗</a></div>
+    <div style="font-size:20px;font-weight:500;margin:-4px 0 10px">→ ${esc(x.out)}</div>
+    <p class="sub" style="margin:0">${esc(x.how)}</p>
+    ${sec('Что увидели')}${li(x.find)}
+    ${t?`${sec(esc(t.cap))}<div class="tw"><table><tr>${t.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr>${t.rows.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table></div>`:''}
+    ${(x.quotes||[]).length?sec('Дословно, из комментариев')+li(x.quotes):''}
+    ${(x.angles||[]).length?sec('Три угла для брокеров')+`<div class="rows">${x.angles.map(([a,b])=>`<div class="rowt"><div class="g"><div class="t">${esc(a)}</div><div class="m">${esc(b)}</div></div></div>`).join('')}</div>`:''}
+    ${sec('Что делаем')}${li(x.do,'win')}
+    ${(x.open||[]).length?sec('Решить тебе')+li(x.open,'warm'):''}
+    ${x.link?`<div style="margin-top:16px"><a class="btn fill" href="${esc(x.link)}" target="_blank" rel="noopener">Открыть на сайте ↗</a></div>`:''}
+    <p class="sub" style="margin:16px 0 0;font-size:12px">Файлы: ${esc(x.src)}</p>
+  </div>`;
+}
+function vFindings(){
+  if(D._findings===undefined) loadFindings();
+  const F=D._findings;
+  if(!F) return `<h1>Разбор и план</h1><div class="card"><div class="empty">Загружаю разбор…</div></div>`;
+  if(F.error) return `<h1>Разбор и план</h1><div class="card"><div class="empty">${esc(F.error)}</div></div>`;
+  const R=F.releases[0], it=R.items, sel=it.find(x=>x.id===findSel);
+  const opens=it.reduce((n,x)=>n+(x.open||[]).length,0);
+  return `<div class="topline"><div class="sp"><h1>${esc(R.title)}</h1><p class="sub" style="margin:4px 0 18px;max-width:760px">${esc(R.intro)}</p></div>
+      <div class="upd">${esc(fmtDate(R.date))}<br><a href="${esc(R.notion)}" target="_blank" rel="noopener" style="color:var(--blue)">Версия команды в Notion ↗</a></div></div>
+    <div class="head"><h2>Что собрали → что получили</h2><span class="sp"></span><span class="pill rose">🔴 ${opens} решить тебе</span></div>
+    <div class="tiles">${it.map(x=>`<button class="tile ${findSel===x.id?'cobalt':''}" data-find="${esc(x.id)}"><span class="circ">${findSel===x.id?'↓':'→'}</span><div class="v">${esc(x.n)}</div><div class="l">${esc(x.label)}</div><div class="w" style="margin-top:10px">→ ${esc(x.out)}</div>${(x.open||[]).length?`<div class="s" style="margin-top:6px">🔴 ${x.open.length}</div>`:''}</button>`).join('')}</div>
+    ${sel?findDetail(sel):''}
+    <div class="head"><h2>План работы</h2></div>
+    <div class="cols" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">${R.plan.map(p=>`<div class="card"><div class="ctitle">${esc(p.head)}</div><div class="rows">${p.rows.map(s=>`<div class="rowt ${s.includes('🔴')?'warm':''}"><div class="g"><div class="t" style="font-weight:400">${esc(s)}</div></div></div>`).join('')}</div></div>`).join('')}</div>`;
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-find]'); if(!b) return;
+  findSel=findSel===b.dataset.find?null:b.dataset.find; history.replaceState(null,'',findSel?'#f-'+findSel:location.pathname+location.search); render();
+  if(findSel) setTimeout(()=>{const el=document.getElementById('find-detail'); if(el){el.scrollIntoView({behavior:'smooth',block:'start'});}},30);});
 
 // ---------------------------------------------------------------- Календарь
 const KIND={article:'Статья вышла',article_upd:'Статья обновлена',queue:'Статья в очереди',plan:'Статья в плане',ig_live:'Инстаграм: вышло',ig:'Инстаграм: в плане'};
@@ -1277,7 +1329,7 @@ function drawer(open){$('#drawer').classList.toggle('open',open);$('#drawerBg').
 function render(){
   EVREG=[];
   navHtml();
-  $('#view').innerHTML=({today:()=>MQ.matches?vTodayM():vToday(),calendar:vCalendar,ideas:vIdeas,articles:vArticles,people:vPeople,keywords:vKeywords,research:vResearch,queue:vQueue,how:vHow,more:vMore,instagram:vInstagram})[tab]();
+  $('#view').innerHTML=({today:()=>MQ.matches?vTodayM():vToday(),calendar:vCalendar,ideas:vIdeas,articles:vArticles,people:vPeople,keywords:vKeywords,research:vResearch,queue:vQueue,how:vHow,more:vMore,instagram:vInstagram,findings:vFindings})[(tab==='instagram'?'findings':tab)]();
   const r=$('#refresh'); if(r) r.onclick=refresh;
 }
 document.addEventListener('click',e=>{
